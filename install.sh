@@ -78,6 +78,7 @@ if [[ ! -d "$APP_ROOT/.git" ]]; then
   fi
 fi
 cd "$APP_ROOT"
+git config --global --replace-all safe.directory "$APP_ROOT"
 if [[ "$USE_SSH" == "true" ]]; then
   git remote set-url origin "git@github.com:$REPO.git"
 else
@@ -103,6 +104,8 @@ sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='router_cont
   sudo -u postgres createdb -O router_control router_control
 
 ADMIN_CREATED=false
+APP_URL="http://$DOMAIN"
+[[ -n "$DOMAIN" ]] || APP_URL="http://$(hostname -I | awk '{print $1}')"
 if [[ ! -s .env ]]; then
   ADMIN_CREATED=true
   AUTH_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
@@ -110,8 +113,6 @@ if [[ ! -s .env ]]; then
   if [[ -z "${SEED_ADMIN_PASSWORD:-}" ]]; then
     SEED_ADMIN_PASSWORD="$(node -e 'process.stdout.write(require("crypto").randomBytes(18).toString("base64url"))')"
   fi
-  APP_URL="http://$DOMAIN"
-  [[ -n "$DOMAIN" ]] || APP_URL="http://$(hostname -I | awk '{print $1}')"
   umask 077
   cat > .env <<EOF
 NODE_ENV=production
