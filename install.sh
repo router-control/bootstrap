@@ -137,6 +137,7 @@ npm run prod:generate
 npm run prod:migrate
 npm run prod:seed
 npm run prod:build
+chown -R "$APP_USER:$APP_USER" "$APP_ROOT"
 ROUTER_CONTROL_USER="$APP_USER" ROUTER_CONTROL_GROUP="$APP_USER" ROUTER_CONTROL_NODE=/usr/local/bin/node ./deploy/install-systemd.sh
 
 cat > /etc/nginx/sites-available/router-control <<'EOF'
