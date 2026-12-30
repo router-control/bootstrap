@@ -20,18 +20,26 @@ NODE_VERSION="22.15.1"
 NODE_ROOT="/opt/router-control-node"
 DOMAIN="${ROUTER_CONTROL_DOMAIN:-}"
 
-if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+USE_SSH=false
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+if git ls-remote "git@github.com:$REPO.git" HEAD >/dev/null 2>&1; then
+  USE_SSH=true
+  echo "GitHub Deploy Key подтверждён, токен не требуется."
+fi
+if [[ "$USE_SSH" == "false" && -z "${GITHUB_TOKEN:-}" ]]; then
   read -r -s -p "Fine-grained GitHub token (Contents: Read): " GITHUB_TOKEN </dev/tty
   echo
 fi
-if [[ -z "$GITHUB_TOKEN" ]]; then
-  echo "Токен обязателен для приватного репозитория."
-  exit 1
-fi
-printf "Токен принят: начало %s, длина %s символов.\n" "${GITHUB_TOKEN:0:11}" "${#GITHUB_TOKEN}"
-if [[ "$GITHUB_TOKEN" != github_pat_* ]]; then
-  echo "Ожидается fine-grained токен с префиксом github_pat_."
-  exit 1
+if [[ "$USE_SSH" == "false" ]]; then
+  if [[ -z "$GITHUB_TOKEN" ]]; then
+    echo "Токен обязателен для приватного репозитория."
+    exit 1
+  fi
+  printf "Токен принят: начало %s, длина %s символов.\n" "${GITHUB_TOKEN:0:11}" "${#GITHUB_TOKEN}"
+  if [[ "$GITHUB_TOKEN" != github_pat_* ]]; then
+    echo "Ожидается fine-grained токен с префиксом github_pat_."
+    exit 1
+  fi
 fi
 if [[ -z "$DOMAIN" ]]; then
   read -r -p "Домен (оставьте пустым для доступа по IP): " DOMAIN </dev/tty
@@ -59,17 +67,25 @@ ln -sf "$NODE_ROOT/bin/npx" /usr/local/bin/npx
 id "$APP_USER" >/dev/null 2>&1 || useradd --system --home-dir "$APP_ROOT" --shell /usr/sbin/nologin "$APP_USER"
 mkdir -p "$APP_ROOT"
 if [[ ! -d "$APP_ROOT/.git" ]]; then
-  ASKPASS="$(mktemp)"
-  printf '#!/bin/sh\nprintf "%%s\\n" "$GITHUB_TOKEN"\n' > "$ASKPASS"
-  chmod 0700 "$ASKPASS"
-  GIT_ASKPASS="$ASKPASS" git clone "https://x-access-token@github.com/$REPO.git" "$APP_ROOT"
-  rm -f "$ASKPASS"
+  if [[ "$USE_SSH" == "true" ]]; then
+    git clone "git@github.com:$REPO.git" "$APP_ROOT"
+  else
+    ASKPASS="$(mktemp)"
+    printf '#!/bin/sh\nprintf "%%s\\n" "$GITHUB_TOKEN"\n' > "$ASKPASS"
+    chmod 0700 "$ASKPASS"
+    GIT_ASKPASS="$ASKPASS" git clone "https://x-access-token@github.com/$REPO.git" "$APP_ROOT"
+    rm -f "$ASKPASS"
+  fi
 fi
 cd "$APP_ROOT"
-git remote set-url origin "https://github.com/$REPO.git"
-printf 'https://x-access-token:%s@github.com\n' "$GITHUB_TOKEN" > /root/.git-credentials
-chmod 0600 /root/.git-credentials
-git config --global credential.helper store
+if [[ "$USE_SSH" == "true" ]]; then
+  git remote set-url origin "git@github.com:$REPO.git"
+else
+  git remote set-url origin "https://github.com/$REPO.git"
+  printf 'https://x-access-token:%s@github.com\n' "$GITHUB_TOKEN" > /root/.git-credentials
+  chmod 0600 /root/.git-credentials
+  git config --global credential.helper store
+fi
 
 systemctl enable --now postgresql nginx
 DB_PASSWORD="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
