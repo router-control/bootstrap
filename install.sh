@@ -89,16 +89,21 @@ fi
 
 systemctl enable --now postgresql nginx
 DB_PASSWORD="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+GENERATED_DB_PASSWORD="$DB_PASSWORD"
 if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='router_control'" | grep -q 1; then
   sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE router_control LOGIN PASSWORD '$DB_PASSWORD'"
 else
   DB_PASSWORD="$(sed -n 's#^DATABASE_URL=postgresql://router_control:\([^@]*\)@.*#\1#p' .env 2>/dev/null)"
+  if [[ -z "$DB_PASSWORD" ]]; then
+    DB_PASSWORD="$GENERATED_DB_PASSWORD"
+    sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER ROLE router_control LOGIN PASSWORD '$DB_PASSWORD'"
+  fi
 fi
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='router_control'" | grep -q 1 || \
   sudo -u postgres createdb -O router_control router_control
 
 ADMIN_CREATED=false
-if [[ ! -f .env ]]; then
+if [[ ! -s .env ]]; then
   ADMIN_CREATED=true
   AUTH_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
   ENCRYPTION_KEY="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
