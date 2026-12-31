@@ -94,7 +94,7 @@ if [[ ! -s "$APP_ROOT/shared/.env" ]]; then
   (umask 077; cat > "$APP_ROOT/shared/.env" <<EOF
 NODE_ENV=production
 PORT=3005
-HOSTNAME=127.0.0.1
+HOSTNAME=0.0.0.0
 NEXT_PUBLIC_APP_URL=$APP_URL
 APP_URL=$APP_URL
 DATABASE_URL=postgresql://router_control:$DB_PASSWORD@127.0.0.1:5432/router_control
